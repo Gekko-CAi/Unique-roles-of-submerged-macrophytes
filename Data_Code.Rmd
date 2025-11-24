@@ -1,0 +1,947 @@
+---
+title: "Div_Eco"
+author: "Guojun Cai"
+date: "2024-04-14"
+output: pdf_document
+editor_options: 
+  chunk_output_type: console
+---
+Load packages
+```{r Load packages,include=FALSE}
+library(FD);library(tidyverse);library(lme4);library(gtable);library(grid)
+library(gridExtra);library(vegan);library(ggvegan);library(grid);library(gridExtra)
+library(car);library(cowplot);library(equatiomatic);library(ggpubr);library(rstatix)
+library(agricolae)
+```
+
+Set ggplot2 theme
+```{r Set ggplot2 theme}
+theme_set(theme_bw())
+theme_update(panel.grid.major=element_blank(), panel.grid.minor=element_blank(),
+             strip.background = element_blank())
+```
+
+Set path
+```{r set path}
+options(scipen = 100)
+options(digits = 4)
+
+PATH0 <- "01DataTable/"
+PATH1 <- "02DataResult/"
+```
+
+Load Data
+```{r read data,include=FALSE}
+Div_Eco_Data <- read.csv(paste0(PATH0,'Div_Eco.csv'))
+str(Div_Eco_Data)
+Div_Eco_Data[18:19] <- as.numeric(unlist(Div_Eco_Data[18:19]))
+
+Div_Eco_Data$Chla[Div_Eco_Data$Chla <0] <- 0
+Div_Eco_Data[Div_Eco_Data <0] <- 0
+
+Treat <- read.csv(paste0(PATH0,'Treat.csv'))
+Treat$DW <- as.numeric(unlist(Treat$DW))
+Treat[Treat<0] <- 0
+##
+Low_Nutrient <- Div_Eco_Data%>%filter(Nutrients=="Low")%>%
+  select(1:18)
+
+High_Nutrient <- Div_Eco_Data%>%filter(Nutrients=="High")%>%
+  select(1:18)
+
+Select_Var <- c('Chla','DO','TN','TP')
+Var_ID01 <- c('NO3','NH4','PO4','COD','Cond','PH')
+
+SR_Av_data <- Div_Eco_Data[-5]%>%
+  group_by(Nutrients,Treatment,Richness)%>%
+  summarise(across(where(is.numeric), ~ mean(., na.rm = TRUE)))
+
+
+```
+####Plot
+```{R}
+them <- theme(text = element_text(size = 13,family="serif"))+
+    theme(strip.text = element_text(size=10))+
+    theme(axis.text = element_text(size = 10,family="serif"),
+          axis.title = element_text(size=13, color = "black",family="serif"))+
+    theme(panel.background = element_rect(fill = "white"))+
+    theme(legend.background = element_blank())+
+    theme(legend.position = 'right',
+      legend.text = element_text(size = 12,family="serif"))
+
+color <- c("#C5A281","#86B0B0")
+
+###Chla,Do,TN,TP,Fig1
+Test_Var <- c('Chla','TN','TP','NH4','NO3','PO4')
+Div_Eco_Data$PO4[Div_Eco_Data$PO4>1.0] <- NA
+
+####Fig1
+p1 <- Div_Eco_Data %>%
+  ggplot(aes(Richness,DW,color=Nutrients))+
+  geom_smooth(aes(x =Richness, y = DW,group=Nutrients,
+    color = Nutrients),##拟合线，方法为线性拟合
+     level = 0.95,linetype=1.5,alpha=0.15,linewidth =1.2,method = "lm",fill='grey')+
+  geom_jitter(shape=16, size=2,width = 0.2, height =0.1,alpha = 0.4) +
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=color)+
+  scale_x_continuous(expand=c(0,1),breaks=c(1,2,4,8,12,16))+
+  labs(y="Biomass", x="Species richness") +
+  them+theme(legend.position = c(0.3, 0.85))
+
+p2 <- Div_Eco_Data %>%
+  ggplot(aes(FGR,DW,color=Nutrients))+
+  geom_smooth(aes(x =FGR, y = DW,group=Nutrients,
+    color = Nutrients),##拟合线，方法为线性拟合
+     level = 0.95,linetype=1.5,alpha=0.15,linewidth =1.2,method = "lm",fill='grey')+
+  geom_jitter(shape=16, size=2,width = 0.15, height =0.1,alpha = 0.4) +
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=color)+
+  scale_x_continuous(expand=c(0.1,0.1),breaks=c(1,2,3,8))+
+  labs(y="Biomass", x="Functional richness")+
+  them+
+  theme(legend.position = c(0.3, 0.85))
+
+win.graph(6,3)
+plot_grid(p1, p2,labels = LETTERS[1:2], nrow = 1)
+
+### Fig2
+Div_Eco_Data$TP[Div_Eco_Data$TP>1.5] <- NA
+win.graph(8,5)
+Div_Eco_Data %>%gather(Var,Value,all_of(Test_Var) )%>%
+  ggplot(aes(Richness,Value,color=Nutrients))+
+  geom_smooth(aes(x =Richness, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=T,level = 0.95,linetype=1.5,alpha=0.3,linewidth =1.2,method = "lm",fill='grey')+
+  geom_jitter(shape=16, size=2,width = 0.4, height =0.1,alpha = 0.4) +
+  facet_wrap(~factor(Var,levels =Test_Var),scales = "free",ncol = 3)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=c("#C5A281","#86B0B0"))+ 
+  scale_x_continuous(expand=c(0,1),breaks=c(1,2,4,8,12,16))+
+  labs(y="", x="Species richness") +
+  them
+
+##Fig3
+win.graph(8,5)
+
+Div_Eco_Data %>%gather(Var,Value,all_of(Test_Var) )%>%
+  ggplot(aes(FGR,Value,color=Nutrients))+
+  geom_smooth(aes(x = FGR, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=T,level = 0.95,linetype=1,alpha=0.3,linewidth = 1,method = "lm",fill= 'grey')+
+ geom_jitter(shape=16, size=2,width = 0.15, height =0.1,alpha = 0.4) +
+  facet_wrap(~factor(Var,levels =Test_Var),scales = "free",ncol = 3)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=c("#C5A281","#86B0B0"))+ 
+  scale_x_continuous(expand=c(0.1,0.1),breaks=c(1,2,3))+
+  labs(y="", x="Functional richness") +
+  them
+
+##Fig4 
+win.graph(8,6)
+Coff_FGC%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=Estimate,y=FGC))+
+  geom_point(aes(color=Nutrients),position=position_dodge(0.5),size=2.5)+
+  geom_errorbar(aes(y=FGC,xmin=Estimate-SE*1.96,xmax=Estimate+SE*1.96,colour=Nutrients), 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(x=Estimate+SE*2,label = Sig,group=Nutrients),position =
+      position_dodge(0.5),hjust=-0.5,vjust=0.4,size=3.5,family="serif")+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.5)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Effect Estimate ") +
+  them
+
+###Fig5
+win.graph(9,6)
+FC_Effect%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=Estimate,y=factor(FGC,levels=c('XY','XZ','YZ','XYZ'))))+
+  geom_point(aes(color=Nutrients),position=position_dodge(0.5),size=2.5)+
+  geom_errorbar(aes(y=FGC,xmin=Estimate-SE*1.96,xmax=Estimate+SE*1.96,colour=Nutrients), 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(x=Estimate+SE*1.97,label = Sig,group=Nutrients),position = position_dodge(0.5),hjust=-0.5,vjust=0.3,size=3,family="serif")+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.5)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Effect Estimate ") +
+  them
+
+### Fig.S1
+phys_ID <- c('DO','PH','COD','Cond')
+win.graph(5,5)
+Div_Eco_Data %>%gather(Var,Value,all_of(phys_ID) )%>%
+  ggplot(aes(Richness,Value,color=Nutrients))+
+  geom_smooth(aes(x =Richness, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=T,level = 0.95,linetype=1.5,alpha=0.3,linewidth =1.2,method = "lm",fill='grey')+
+  geom_jitter(shape=16, size=2,width = 0.4, height =0.1,alpha = 0.4) +
+  facet_wrap(~factor(Var,levels =phys_ID),scales = "free",ncol = 2)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=c("#C5A281","#86B0B0"))+ 
+  scale_x_continuous(expand=c(0,1),breaks=c(1,2,4,8,12,16))+
+  labs(y="", x="Species richness") +
+  them+
+  theme(legend.position = c(0.16,0.33))
+
+###Fig.S3
+win.graph(5,5)
+Div_Eco_Data %>%gather(Var,Value,all_of(phys_ID) )%>%
+  ggplot(aes(FGR,Value,color=Nutrients))+
+  geom_smooth(aes(x = FGR, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=T,level = 0.95,linetype=1,alpha=0.3,linewidth = 1,method = "lm",fill= 'grey')+
+ geom_jitter(shape=16, size=2,width = 0.15, height =0.1,alpha = 0.4) +
+  facet_wrap(~factor(Var,levels =phys_ID),scales = "free",ncol = 2)+
+  scale_color_manual(breaks=c("High","Low"),values=color,
+    labels = c("High nutrient", "Low nutrient"),name=NULL)+
+  #scale_fill_manual(values=c("#C5A281","#86B0B0"))+ 
+  scale_x_continuous(expand=c(0.1,0.1),breaks=c(1,2,3))+
+  labs(y="", x="Functional richness") +
+  them+ theme(legend.position = c(0.16,0.33))
+
+```
+
+
+```{r,include=FALSE}
+
+#FigS1
+windows()
+Div_Eco_Data %>%gather(Var,Value,all_of(Var_ID01) )%>%
+  ggplot(aes(Richness,Value,color=Nutrients))+
+  geom_smooth(aes(x =Richness, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=F,level = 0.95,linetype=1,alpha=0.4,linewidth = 1,method = "lm")+
+  facet_wrap(~factor(Var,levels = c('Cond','PH','COD','NO3','NH4','PO4')) ,scales = "free",ncol = 3,)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  scale_x_continuous(expand=c(0,1),breaks=c(1,4,8,12,16))+
+  labs(y="", x="Species richness") +
+  theme(text = element_text(size = 13,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=13, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+
+##### Functional Rich
+windows()
+Div_Eco_Data %>%gather(Var,Value,all_of(Select_Var) )%>%
+  ggplot(aes(FGR,Value,color=Nutrients))+
+  geom_smooth(aes(x = FGR, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=F,level = 0.95,linetype=1,alpha=0.4,linewidth = 1,method = "lm")+
+  facet_wrap(~Var,scales = "free",ncol = 2)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  scale_x_continuous(expand=c(0,0.1),breaks=c(1,2,3))+
+  labs(y="", x="Functional richness") +
+  theme(text = element_text(size = 13,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=13, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+###Fig2
+Div_Eco_Data %>%
+  ggplot(aes(FGR,DW,color=Nutrients))+
+  geom_smooth(aes(x =FGR, y = DW,group=Nutrients,color = Nutrients,fill=Nutrients),##拟合线，方法为线性拟合
+     level = 0.95,linetype=1,alpha=0.1,linewidth = 1,method = "lm")+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  scale_x_continuous(expand=c(0,0.1),breaks=c(1,2,3))+
+  labs(y="Biomass", x="Functional richness") +
+  theme(text = element_text(size = 13,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=13, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+
+#FigS2
+windows()
+Div_Eco_Data %>%gather(Var,Value,all_of(Var_ID01) )%>%
+  ggplot(aes(FGR,Value,color=Nutrients))+
+  geom_smooth(aes(x =FGR, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=F,level = 0.95,linetype=1,alpha=0.4,linewidth = 1,method = "lm")+
+  facet_wrap(~factor(Var,levels = c('Cond','PH','COD','NO3','NH4','PO4')) ,scales = "free",ncol = 3,)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  scale_x_continuous(expand=c(0,0.1),breaks=c(1,2,3))+
+  labs(y="", x="Functional richness") +
+  theme(text = element_text(size = 13,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=13, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+
+
+```
+####Liner Molde
+```{r}
+Var_ID <- names(Div_Eco_Data)[8:18]
+
+coff_Low <- data.frame(matrix(ncol = 6, nrow = 11))
+for ( i in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[i],'~',"Richness"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data = Low_Nutrient)##拟合模型，拟合公式为上面定义的formula
+ sum <- summary(mod)#提取拟合参数
+ coff_Low[i,1] <- Var_ID[i]## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_Low[i,2] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_Low[i,3] <- sum$coefficients[2,3]
+ coff_Low[i,4] <- sum$r.squared ##T_lm_R 的第m行第三列赋值为拟合的R2，用这个
+ coff_Low[i,5] <- sum$adj.r.squared ##T_lm_R 的第m行第四列赋值为拟合矫正的的R2
+ coff_Low[i,6] <-sum$coefficients[2,4]##T_lm_R 的第m行第五列赋值为拟合p值
+ coff_Low[6] <- round(coff_Low[6],4)#将T_lm_R 中的第五列，即P值保留4位小苏
+}
+names(coff_Low)=c('Var','Estimate','t_value','R2','Adj_R2','p_value')
+
+##high
+coff_High <- data.frame(matrix(ncol = 6, nrow = 11))
+for ( j in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[j],'~',"Richness"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data = High_Nutrient)##拟合模型，拟合公式为上面定义的formula
+ sum <- summary(mod)#提取拟合参数
+ coff_High[j,1] <- Var_ID[j]## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_High[j,2] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_High[j,3] <- sum$coefficients[2,3]
+ coff_High[j,4] <- sum$r.squared ##T_lm_R 的第m行第三列赋值为拟合的R2，用这个
+ coff_High[j,5] <- sum$adj.r.squared ##T_lm_R 的第m行第四列赋值为拟合矫正的的R2
+ coff_High[j,6] <-sum$coefficients[2,4]##T_lm_R 的第m行第五列赋值为拟合p值
+ coff_High[6] <- round(coff_High[6],4)#将T_lm_R 中的第五列，即P值保留4位小苏
+}
+names(coff_High)=c('Var','Estimate','t_value','R2','Adj_R2','p_value')
+
+Coff_SR <- rbind(mutate(coff_Low,Nutrients="Low"),mutate(coff_High,Nutrients="High") )
+
+####FGR
+
+coff_Low_FGR <- data.frame(matrix(ncol = 6, nrow = 11))
+for ( i in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[i],'~',"FGR"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data = Low_Nutrient)##拟合模型，拟合公式为上面定义的formula
+ sum <- summary(mod)#提取拟合参数
+ coff_Low_FGR[i,1] <- Var_ID[i]## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_Low_FGR[i,2] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_Low_FGR[i,3] <- sum$coefficients[2,3]
+ coff_Low_FGR[i,4] <- sum$r.squared ##T_lm_R 的第m行第三列赋值为拟合的R2，用这个
+ coff_Low_FGR[i,5] <- sum$adj.r.squared ##T_lm_R 的第m行第四列赋值为拟合矫正的的R2
+ coff_Low_FGR[i,6] <-sum$coefficients[2,4]##T_lm_R 的第m行第五列赋值为拟合p值
+ coff_Low_FGR[6] <- round(coff_Low_FGR[6],4)#将T_lm_R 中的第五列，即P值保留4位小苏
+}
+names(coff_Low_FGR)=c('Var','Estimate','t_value','R2','Adj_R2','p_value')
+
+##high
+coff_High_FGR <- data.frame(matrix(ncol = 6, nrow = 11))
+for ( j in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[j],'~',"FGR"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data = High_Nutrient)##拟合模型，拟合公式为上面定义的formula
+ sum <- summary(mod)#提取拟合参数
+ coff_High_FGR[j,1] <- Var_ID[j]## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_High_FGR[j,2] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_High_FGR[j,3] <- sum$coefficients[2,3]
+ coff_High_FGR[j,4] <- sum$r.squared ##T_lm_R 的第m行第三列赋值为拟合的R2，用这个
+ coff_High_FGR[j,5] <- sum$adj.r.squared ##T_lm_R 的第m行第四列赋值为拟合矫正的的R2
+ coff_High_FGR[j,6] <-sum$coefficients[2,4]##T_lm_R 的第m行第五列赋值为拟合p值
+ coff_High_FGR[6] <- round(coff_High_FGR[6],4)#将T_lm_R 中的第五列，即P值保留4位小苏
+}
+names(coff_High_FGR)=c('Var','Estimate','t_value','R2','Adj_R2','p_value')
+
+summary(lme(DO~FGC,random = ~ 1|Com,data = High_Nutrient))
+anova(lm(Chla~Richness,data = Low_Nutrient))
+boxplot(TN~FGC,data = High_Nutrient)
+kruskal.test(TN~FGC,data = High_Nutrient)
+duncanTest(TN~FGC,data = High_Nutrient,distribution = "z")
+
+```
+####功能群哑变量效应，某一功能群存在时的效应
+```{r}
+FGC_data <- read.csv(paste0(PATH0,"FC_Eco.csv"))%>%
+  select(1:22)
+FGC_data[22] <- as.numeric(unlist(FGC_data[22]))
+FGC_data[FGC_data<0] <- 0
+
+FGC_data01 <- FGC_data
+##数据归一化
+normalize <- function(x){
+  return ((x-min(x,na.rm = TRUE))/(max(x,na.rm = TRUE)-min(x,na.rm = TRUE)))
+}
+FGC_data01[12:22] <- apply(FGC_data01[12:22],2,normalize)
+
+###Low Nutrient
+
+coff_Low_FGC1 <- data.frame(matrix(ncol = 7, nrow = 11))
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG1)"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data =subset(FGC_data,Nutrients=="Low"))##
+ sum <- summary(mod)#提取拟合参数
+ coff_Low_FGC1[,1] <- 'FG1'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_Low_FGC1[k,2] <- Var_ID[k]
+ coff_Low_FGC1[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_Low_FGC1[k,4] <- sum$coefficients[2,2]
+ coff_Low_FGC1[k,5] <- sum$coefficients[2,3] ##
+ coff_Low_FGC1[k,6] <- sum$coefficients[2,4] ## p值
+ coff_Low_FGC1[k,7] <-sum$fstatistic[1]## F
+ coff_Low_FGC1[6] <- round(coff_Low_FGC1[6],4)#
+}
+names(coff_Low_FGC1)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+anova(lm(TN~Richness*FGR,data =subset(FGC_data,Nutrients=="High")))
+summary(lm(TN~FGR,data =subset(FGC_data,Nutrients=="High")))
+
+####FGC2
+
+coff_Low_FGC2 <- data.frame(matrix(ncol = 7, nrow = 11))
+
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG2)"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data =subset(FGC_data,Nutrients=="Low"))##
+ sum <- summary(mod)#提取拟合参数
+ coff_Low_FGC2[,1] <- 'FG2'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_Low_FGC2[k,2] <- Var_ID[k]
+ coff_Low_FGC2[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_Low_FGC2[k,4] <- sum$coefficients[2,2]
+ coff_Low_FGC2[k,5] <- sum$coefficients[2,3] ##
+ coff_Low_FGC2[k,6] <- sum$coefficients[2,4] ## p值
+ coff_Low_FGC2[k,7] <-sum$fstatistic[1]## F
+ coff_Low_FGC2[6] <- round(coff_Low_FGC2[6],4)#
+}
+names(coff_Low_FGC2)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+####FGC3
+coff_Low_FGC3 <- data.frame(matrix(ncol = 7, nrow = 11))
+
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG3)"))#定义一个拟合公式为formula 
+ mod <- lm(formula,data =subset(FGC_data,Nutrients=="Low"))##
+ sum <- summary(mod)#提取拟合参数
+ coff_Low_FGC3[,1] <- 'FG3'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+ coff_Low_FGC3[k,2] <- Var_ID[k]
+ coff_Low_FGC3[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+ coff_Low_FGC3[k,4] <- sum$coefficients[2,2]
+ coff_Low_FGC3[k,5] <- sum$coefficients[2,3] ##
+ coff_Low_FGC3[k,6] <- sum$coefficients[2,4] ## p值
+ coff_Low_FGC3[k,7] <-sum$fstatistic[1]## F
+ coff_Low_FGC3[6] <- round(coff_Low_FGC3[6],4)#
+}
+names(coff_Low_FGC3)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+coff_Low_FGC <- rbind(coff_Low_FGC1,coff_Low_FGC2,coff_Low_FGC3)
+
+coff_Low_FGC%>%filter(Var !="Cond")%>%
+  ggplot(aes(x=Estimate,y=factor(Var)))+
+  geom_point(aes(colour =FGC),position = position_dodge(0.5))+
+  geom_errorbar(aes(y=factor(Var),xmin = Estimate-SE, xmax = Estimate+SE,colour =FGC), position = position_dodge(0.5), width = 0.2)+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.2)
+
+#####High Nutrient
+
+coff_High_FGC1 <- data.frame(matrix(ncol = 7, nrow = 11))
+
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG1)"))#定义一个拟合公式为formula 
+  mod <- lm(formula,data =subset(FGC_data,Nutrients=="High"))##
+  sum <- summary(mod)#提取拟合参数
+  coff_High_FGC1[,1] <- 'FG1'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+  coff_High_FGC1[k,2] <- Var_ID[k]
+  coff_High_FGC1[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+  coff_High_FGC1[k,4] <- sum$coefficients[2,2]
+  coff_High_FGC1[k,5] <- sum$coefficients[2,3] ##
+  coff_High_FGC1[k,6] <- sum$coefficients[2,4] ## p值
+  coff_High_FGC1[k,7] <-sum$fstatistic[1]## F
+  coff_High_FGC1[6] <- round(coff_High_FGC1[6],4)#
+}
+names(coff_High_FGC1)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+####FGC2
+
+coff_High_FGC2 <- data.frame(matrix(ncol = 7, nrow = 11))
+
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG2)"))#定义一个拟合公式为formula 
+  mod <- lm(formula,data =subset(FGC_data,Nutrients=="High"))##
+  sum <- summary(mod)#提取拟合参数
+  coff_High_FGC2[,1] <- 'FG2'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+  coff_High_FGC2[k,2] <- Var_ID[k]
+  coff_High_FGC2[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+  coff_High_FGC2[k,4] <- sum$coefficients[2,2]
+  coff_High_FGC2[k,5] <- sum$coefficients[2,3] ##
+  coff_High_FGC2[k,6] <- sum$coefficients[2,4] ## p值
+  coff_High_FGC2[k,7] <-sum$fstatistic[1]## F
+  coff_High_FGC2[6] <- round(coff_High_FGC2[6],4)#
+}
+names(coff_High_FGC2)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+####
+####FGC3
+
+coff_High_FGC3 <- data.frame(matrix(ncol = 7, nrow = 11))
+
+for ( k in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[k],'~',"factor(FG3)"))#定义一个拟合公式为formula 
+  mod <- lm(formula,data =subset(FGC_data,Nutrients=="High"))##
+  sum <- summary(mod)#提取拟合参数
+  coff_High_FGC3[,1] <- 'FG3'## AT_lm_R 的第m行第一列赋值为Index中的第m个元素
+  coff_High_FGC3[k,2] <- Var_ID[k]
+  coff_High_FGC3[k,3] <- sum$coefficients[2,1]##T_lm_R 的第m行第二列赋值为拟合估计值，即拟合方程的斜率
+  coff_High_FGC3[k,4] <- sum$coefficients[2,2]
+  coff_High_FGC3[k,5] <- sum$coefficients[2,3] ##
+  coff_High_FGC3[k,6] <- sum$coefficients[2,4] ## p值
+  coff_High_FGC3[k,7] <-sum$fstatistic[1]## F
+  coff_High_FGC3[6] <- round(coff_High_FGC3[6],4)#
+}
+names(coff_High_FGC3)=c('FGC','Var','Estimate','SE','t_Value','p_value','F_Value')
+
+coff_High_FGC <- rbind(coff_High_FGC1,coff_High_FGC2,coff_High_FGC3)
+
+anova(aov(TN~FG2,data =subset(FGC_data,Nutrients=="High"))) 
+summary(lm(TN~FG2,data =subset(FGC_data,Nutrients=="High"))) 
+
+mod01 <-summary(aov(TP~FG3,data =subset(FGC_data,Nutrients=="Low")))
+LSD.test(mod01,'FG3',p.adj="bonferroni")$group
+
+coff_High_FGC%>%filter(Var !="Cond")%>%
+  ggplot(aes(x=Estimate,y=factor(Var)))+
+  geom_point(aes(colour =FGC))+
+  geom_errorbar(aes(y=factor(Var),xmin = Estimate-SE, xmax = Estimate+SE,colour =FGC), width = 0.2)+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.2)
+
+####两个营养水平数据合并
+coff_Low_FGC <- coff_Low_FGC%>%mutate(Nutrients="Low")
+coff_High_FGC <- coff_High_FGC%>%mutate(Nutrients="High")
+Coff_FGC <- rbind(coff_Low_FGC,coff_High_FGC)%>%
+  select(1:2,8,everything())
+
+Coff_FGC <- Coff_FGC%>%mutate(
+  Sig = cut(p_value, right = FALSE,
+    breaks = c(-Inf, 0.001, 0.01, 0.05, Inf), 
+    labels = c('***', '**', '*', 'ns'),),)
+###Plot
+windows()
+Coff_FGC%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=Estimate,y=FGC))+
+  geom_point(aes(color=Nutrients),position=position_dodge(0.5),size=2.5)+
+  geom_errorbar(aes(y=FGC,xmin=Estimate-SE*1.96,xmax=Estimate+SE*1.96,colour=Nutrients), 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(x=Estimate+SE*2,label = Sig,group=Nutrients),position = position_dodge(0.5),hjust=-0.5,vjust=0.4,size=3.5,family="serif")+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.5)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Effect Estimate ") +
+  theme(text = element_text(size = 12,family="serif")) +
+  theme(axis.text = element_text(size = 8,family="serif"),
+    axis.title = element_text(size=10, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+
+```
+####功能群组合效应，相对于单一功能群
+```{R,Effects of functional composition}
+FGC_data02 <- FGC_data%>%mutate(FGC01=FC)%>%select(1:8,23,everything())
+FGC_data02$FGC01[FGC_data02$FGC01=="X"] <- "1"
+FGC_data02$FGC01[FGC_data02$FGC01=="Y"] <- "1"
+FGC_data02$FGC01[FGC_data02$FGC01=="Z"] <- "1"
+##Low Nutrient
+FC_Effect_Low <- data.frame()
+for ( m in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[m],'~',"FGC01"))#定义一个拟合公式为formula 
+  mod <- lm(formula,data =subset(FGC_data02,Nutrients=="Low"))##
+  sum <- summary(mod)#提取拟合参数
+  eff <- data.frame(sum$coefficients)[-1,]%>%mutate(Var=Var_ID[m],Nutrients="Low",FGC=row.names(.))
+  FC_Effect_Low <- rbind(FC_Effect_Low,eff)
+}
+names(FC_Effect_Low)=c('Estimate','SE','t_Value','p_value','Var','Nutrients',"FGC")
+
+FC_Effect_Low$FGC <- str_remove(string =FC_Effect_Low$FGC,pattern = "FGC01")
+##
+####High Nutrient
+FC_Effect_High <- data.frame()
+for ( n in 1:length(Var_ID)) { #用循环 ，m在1 到Index 中元素的总个数进行循环
+  formula <- as.formula(paste(Var_ID[n],'~',"FGC01"))#定义一个拟合公式为formula 
+  mod <- lm(formula,data =subset(FGC_data02,Nutrients=="High"))##
+  sum <- summary(mod)#提取拟合参数
+  eff <- data.frame(sum$coefficients)[-1,]%>%mutate(Var=Var_ID[n],Nutrients="High",FGC=row.names(.))
+  FC_Effect_High <- rbind(FC_Effect_High,eff)
+}
+names(FC_Effect_High)=c('Estimate','SE','t_Value','p_value','Var','Nutrients',"FGC")
+
+FC_Effect_High$FGC <- str_remove(string =FC_Effect_High$FGC,pattern = "FGC01")
+
+FC_Effect <- rbind(FC_Effect_Low,FC_Effect_High)%>%
+  mutate(Sig = cut(p_value, right = FALSE,
+               breaks = c(-Inf, 0.001, 0.01, 0.05, Inf), 
+               labels = c('***', '**', '*', 'ns'),),)
+##Plot
+windows()
+FC_Effect%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=Estimate,y=factor(FGC,levels=c('XY','XZ','YZ','XYZ'))))+
+  geom_point(aes(color=Nutrients),position=position_dodge(0.5),size=2.5)+
+  geom_errorbar(aes(y=FGC,xmin=Estimate-SE*1.96,xmax=Estimate+SE*1.96,colour=Nutrients), 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(x=Estimate+SE*1.97,label = Sig,group=Nutrients),position = position_dodge(0.5),hjust=-0.5,vjust=0.3,size=3,family="serif")+
+  geom_vline(aes(xintercept =0),linetype = "dashed", colour = "black",linewidth=0.5)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Effect Estimate ") +
+  theme(text = element_text(size = 12,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=10, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+```
+####不同功能组合间差异
+```{r}
+#data=FGC_data02 ,kruskal.test
+
+Kruskal_group_Low <- data.frame()
+
+for (h in 1:length(Var_ID)) {
+  dat <-subset(FGC_data02,Nutrients=="Low") 
+  formula <- as.formula(paste(Var_ID[h],'~',"FC"))
+  mod <- aov(formula,data = dat)
+  LSD <- LSD.test(mod,'FC',p.adj="bonferroni")
+  K_group <- kruskal(dat[Var_ID[h]],dat['FC'],group=TRUE)
+  Group <- K_group[["groups"]] %>%mutate(FC=row.names(.))
+  mean <-LSD$means[1:4] 
+  mean0 <- mean%>%mutate(FC=row.names(.),Var=Var_ID[h])
+  mean0 <- left_join(mean0,Group[2:3])
+  names(mean0) <- c('mean','SD','r','SE','FC','Var','Group')
+  Kruskal_group_Low <- rbind(Kruskal_group_Low,mean0)
+  Kruskal_group_Low
+}
+Kruskal_group_Low$mean <- round(Kruskal_group_Low$mean,4)
+
+summary(mod)
+
+Kruskal_group_High <- data.frame()
+for (h in 1:length(Var_ID)) {
+  dat <-subset(FGC_data02,Nutrients=="High") 
+  formula <- as.formula(paste(Var_ID[h],'~',"FC"))
+  mod <- aov(formula,data = dat)
+  LSD <- LSD.test(mod,'FC',p.adj="bonferroni")
+  K_group <- kruskal(dat[Var_ID[h]],dat['FC'],group=TRUE)
+  Group <- K_group[["groups"]] %>%mutate(FC=row.names(.))
+  mean <-LSD$means[1:4] 
+  mean0 <- mean%>%mutate(FC=row.names(.),Var=Var_ID[h])
+  mean0 <- left_join(mean0,Group[2:3])
+  names(mean0) <- c('mean','SD','r','SE','FC','Var','Group')
+  Kruskal_group_High <- rbind(Kruskal_group_High,mean0)
+}
+Kruskal_group_Low <- Kruskal_group_Low%>%mutate(Nutrients='Low')
+Kruskal_group_High <- Kruskal_group_High%>%mutate(Nutrients='High')
+
+Kruskal_Group <- rbind(Kruskal_group_Low,Kruskal_group_High)
+
+##Plot
+
+windows()
+Kruskal_Group %>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=factor(FC,levels=c('X','Y','Z','XY','XZ','YZ','XYZ')),y=mean))+
+  #ggplot(aes(x=reorder(FC,mean),y=mean))+
+  geom_point(position=position_dodge(0.5),size=2,aes(color=Nutrients))+
+  geom_errorbar(aes(x=FC,ymin=mean-SE,ymax=mean+SE,color=Nutrients), 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(y=mean+SE,label = Group,color=Nutrients),position = position_dodge(0.5),hjust=0.3,vjust=-0.5,size=3,family="serif")+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+   scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Functional Composition") +
+  theme(text = element_text(size = 12,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 8,family = "serif"))+
+  theme(panel.grid.major = element_line(color = "grey90", size = 0.2),
+     panel.grid.minor = element_line(color = "grey90", size = 0.2))+
+  theme(panel.background = element_rect(fill = "white"))
+ 
+```
+
+SR与FGR交互作用
+```{r,}
+
+Interact_Low <- data.frame()
+for (m in 1:length(Var_ID)) {
+  dat <- subset(Div_Eco_Data,Nutrients=="Low")
+  formula <- as.formula(paste(Var_ID[m],'~',"Richness*FGR"))
+  mod <- aov(formula,data = dat)
+  sum <- anova(mod)
+  SS_data <- sum[1:3,]%>%mutate(Var=Var_ID[m],Ineract=row.names(.),Nutrients="Low")
+  Interact_Low <- rbind(Interact_Low,SS_data)
+}
+
+Interact_High <- data.frame()
+for (m in 1:length(Var_ID)) {
+  dat <- subset(Div_Eco_Data,Nutrients=="High")
+  formula <- as.formula(paste(Var_ID[m],'~',"Richness*FGR"))
+  mod <- aov(formula,data = dat)
+  sum <- anova(mod)
+  SS_data <- sum[1:3,]%>%mutate(Var=Var_ID[m],Ineract=row.names(.),Nutrients="High")
+  Interact_High <- rbind(Interact_High,SS_data)
+}
+
+Interact_result <- rbind(Interact_Low,Interact_High)
+write.csv(Interact_result,paste0(PATH1,'Interact_effets.csv'))
+
+mod <- glmer(PH~Richness*FGR+(1|Com),family=binomial(link = "logit"),data = subset(Div_Eco_Data,Nutrients=="Low"))
+
+mod <- aov(NO3~Richness,data = subset(Div_Eco_Data,Nutrients=="High"))
+
+mod1 <- lm(TP~factor(Richness)*factor(FGR) ,data = subset(Div_Eco_Data,Nutrients=="Low"))
+mod2 <- lm(TP~factor(FGR)*factor(Richness),data = subset(Div_Eco_Data,Nutrients=="Low"))
+Anova(mod1)
+car::Anova(mod2,type= 3)
+
+summary(anova(mod))
+
+TukeyHSD(mod)
+tuk <- glht(mod, linfct = mcp(Richness = "Tukey")) 
+
+summary(tuk)
+plot(cld(tuk, level = 0.05), col = "lightgrey")
+
+step_model <- step(mod)
+anova(step_model)
+
+data <- data.frame(
+  response = c(20, 22, 19, 18, 21, 23),
+  factor1 = factor(c("A", "A", "B", "B", "A", "A")),
+  factor2 = factor(c("X", "Y", "X", "Y", "Y", "X"))
+)
+
+# 模型1
+model1 <- lm(response ~ factor1 * factor2, data = data)
+anova(model1 )
+summary(model1)
+
+# 模型2
+model2 <- lm(response ~ factor2 * factor1, data = data)
+summary(model2)
+anova(model2)
+
+
+
+```
+####物种-功能组成
+```{r}
+Com_data <- Div_Eco_Data%>%
+  mutate(Composition=paste(Richness,"(",FGR,")",sep = ""))%>%
+  select(1:6,21,everything())
+windows()
+Com_data%>% #filter(!is.na(DW))%>%
+  #filter(Nutrients=="Low")%>%
+  gather(Var,Value,all_of(Var_ID))%>%
+  ggplot(aes(x=factor(Composition,levels=unique(Com_data$Composition)),y=Value))+
+  geom_boxplot(aes(fill=Nutrients),outliers = F,alpha=0.75)+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 3)+
+  labs(y="", x="SR(FGR)") +
+  theme(legend.position=c(0.85, 0.08)) +
+  theme(text = element_text(size = 14,family="serif")) +
+  theme(axis.text = element_text(size = 12,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 9,family = "serif"))
+
+Com_data%>% filter(!is.na(DW))%>%
+  gather(Var,Value,all_of(Var_ID))%>%
+  ggplot(aes(x=factor(Richness,levels=unique(Com_data$Richness)),y=Value))+
+  geom_boxplot(aes(fill=Nutrients),outliers = F,alpha=0.75)+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 3)+
+  labs(y="", x="SR(FGR)") +
+  theme(legend.position=c(0.85, 0.08)) +
+  theme(text = element_text(size = 14,family="serif")) +
+  theme(axis.text = element_text(size = 12,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 9,family = "serif"))
+
+Com_data%>% #filter(!is.na(DW))%>%
+  gather(Var,Value,all_of(Var_ID))%>%
+  ggplot(aes(x=factor(FGR,levels=unique(Com_data$FGR)),y=Value))+
+  geom_boxplot(aes(fill=Nutrients),outliers = F,alpha=0.75)+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 3)+
+  labs(y="", x="SR(FGR)") +
+  theme(legend.position=c(0.85, 0.08)) +
+  theme(text = element_text(size = 14,family="serif")) +
+  theme(axis.text = element_text(size = 12,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 9,family = "serif"))
+
+```
+####物种丰度间的差异
+```{r}
+Kruskal_group_Low_SR <- data.frame()
+
+for (n in 1:length(Var_ID)) {
+  dat <-subset(Div_Eco_Data,Nutrients=="Low") 
+  formula <- as.formula(paste(Var_ID[n],'~',"Richness"))
+  mod <- aov(formula,data = dat)
+  LSD <- LSD.test(mod,'Richness',p.adj="bonferroni")
+  K_group <- kruskal(dat[Var_ID[n]],dat['Richness'],group=TRUE)
+  Group <- K_group[["groups"]] %>%mutate(SR=row.names(.))
+  mean <-LSD$means[1:4] 
+  mean0 <- mean%>%mutate(SR=row.names(.),Var=Var_ID[n])
+  mean0 <- left_join(mean0,Group[2:3])
+  names(mean0) <- c('mean','SD','r','SE','SR','Var','Group')
+  Kruskal_group_Low_SR <- rbind(Kruskal_group_Low_SR,mean0)
+  Kruskal_group_Low_SR
+}
+Kruskal_group_Low_SR$mean <- round(Kruskal_group_Low_SR$mean,4)
+
+windows()
+Kruskal_group_Low_SR%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=factor(SR,levels=c(1,2,4,8,16)),y=mean))+
+  geom_point(position=position_dodge(0.5),size=2,color='#3B4992')+
+  geom_errorbar(aes(x=SR,ymin=mean-SE,ymax=mean+SE),colour='#3B4992', 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(y=mean+SE,label = Group),color='#3B4992',
+    position = position_dodge(0.5),hjust=0.3,vjust=-0.5,size=3,family="serif")+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Species Richness") +
+  theme(text = element_text(size = 12,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 8,family = "serif"))+
+  theme(panel.grid.major = element_line(color = "grey95", size = 0.2),
+     panel.grid.minor = element_line(color = "grey95", size = 0.2))+
+  theme(panel.background = element_rect(fill = "white"))
+
+##High Nutrients
+Kruskal_group_High_SR <- data.frame()
+
+for (n in 1:length(Var_ID)) {
+  dat <-subset(Div_Eco_Data,Nutrients=="High") 
+  formula <- as.formula(paste(Var_ID[n],'~',"Richness"))
+  mod <- aov(formula,data = dat)
+  LSD <- LSD.test(mod,'Richness',p.adj="bonferroni")
+  K_group <- kruskal(dat[Var_ID[n]],dat['Richness'],group=TRUE)
+  Group <- K_group[["groups"]] %>%mutate(SR=row.names(.))
+  mean <-LSD$means[1:4] 
+  mean0 <- mean%>%mutate(SR=row.names(.),Var=Var_ID[n])
+  mean0 <- left_join(mean0,Group[2:3])
+  names(mean0) <- c('mean','SD','r','SE','SR','Var','Group')
+  Kruskal_group_High_SR <- rbind(Kruskal_group_High_SR,mean0)
+  Kruskal_group_High_SR
+}
+Kruskal_group_High_SR$mean <- round(Kruskal_group_High_SR$mean,4)
+
+##Plot
+windows()
+Kruskal_group_High_SR%>%#filter(Var != 'DW')%>%
+  ggplot(aes(x=factor(SR,levels=c(1,2,4,8,16)),y=mean))+
+  #ggplot(aes(x=reorder(FC,mean),y=mean))+
+  geom_point(position=position_dodge(0.5),size=2,color='forestgreen')+
+  geom_errorbar(aes(x=SR,ymin=mean-SE,ymax=mean+SE),colour='forestgreen', 
+    width = 0.0,position = position_dodge(0.5))+
+  geom_text(aes(y=mean+SE,label = Group),color='forestgreen',position = position_dodge(0.5),hjust=0.3,vjust=-0.5,size=3,family="serif")+
+ # scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  #scale_fill_manual(values=c("forestgreen",'#3B4992'))+
+  facet_wrap(~factor(Var,levels = c('DW','Chla','TN','TP','NO3','NH4','PO4','COD',
+    'PH','Cond','DO')) ,scales = "free",ncol = 4)+
+  labs(y="", x="Species Richness") +
+  theme(text = element_text(size = 12,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=12, color = "black",family="serif"))+
+  theme(axis.text.x = element_text(size = 8,family = "serif"))+
+  theme(panel.grid.major = element_line(color = "grey95", size = 0.2),
+     panel.grid.minor = element_line(color = "grey95", size = 0.2))+
+  theme(panel.background = element_rect(fill = "white"))
+
+```
+
+### Data exploration
+```{r echo=TRUE, r,include=FALSE,fig.show='asis'}
+###Color
+'#FF0000';'#0000FF';'#008000';'#24AAE3';'#3B4992'
+"forestgreen";"darksalmon";"gold3";"yellowgreen";"steelblue4";"firebrick"
+###
+
+Unfertilized_data %>%gather(Var,Value,8:17)%>%
+  ggplot(aes(x=Richness, y=Value, colour=factor(FGR) , group=factor(FGR))) + 
+  geom_point(size = 2.5) + 
+  geom_smooth(aes(group = factor(FGR)), method = lm, se = FALSE, fullrange = FALSE) +
+  scale_color_manual(values=c('chartreuse3','darkslategrey','#0000FF'))+
+  facet_wrap(~Var,scales = 'free',ncol = 5)+
+  labs(y="", x="Species Richness") +
+  #annotation_custom(text_weaker,xmin=10,xmax=10,ymin=0.5,ymax=0.5)+
+  #annotation_custom(text_stronger,xmin=10,xmax=10,ymin=-16,ymax=-16) +
+  theme(text = element_text(size = 18)) +
+  scale_shape_discrete(guide = guide_legend(label.theme = element_text(size = 16, angle = 0, face = "italic"))) +
+  coord_cartesian(clip="off")
+
+Div_Eco_Data %>%gather(Var,Value,8:17)%>%
+  ggplot(aes(x=Richness, y=Value, colour=Nutrient,group=Nutrient, shape=FGC)) + 
+  geom_point(size = 2.5) + 
+  geom_smooth(aes(group = Nutrient), method = lm, se = FALSE, fullrange = FALSE) +
+  scale_color_manual(values=c('chartreuse3','darkslategrey'))+
+  facet_wrap(~Var,scales = 'free',ncol = 5)+
+  labs(y="", x="Species Richness") +
+  #annotation_custom(text_weaker,xmin=10,xmax=10,ymin=0.5,ymax=0.5)+
+  #annotation_custom(text_stronger,xmin=10,xmax=10,ymin=-16,ymax=-16) +
+  theme(text = element_text(size = 18)) +
+  scale_shape_discrete(guide = guide_legend(label.theme = element_text(size = 16, angle = 0, face = "italic"))) +
+  coord_cartesian(clip="off")
+
+Div_Eco_Data %>%gather(Var,Value,8:17)%>%
+  ggplot(aes(factor(Richness),Value,color=Nutrients))+
+  #stat_summary(fun = mean,geom = "point")+
+  stat_boxplot(geom ='errorbar', width = 0.05,position =position_dodge(width = 0.3))+
+  geom_boxplot(aes(fill = Nutrients),width=0.3,outlier.shape =NA,position = position_dodge(width = 0.3))+ 
+  geom_smooth(aes(x =Richness, y = Value,group=Nutrients,color = Nutrients),##拟合线，方法为线性拟合
+     se=F,level = 0.95,linetype=1,alpha=0.4,linewidth = 1,method = "lm")+
+  facet_wrap(~Var,scales = "free",ncol = 4)+
+  scale_color_manual(values=c("forestgreen",'#3B4992'))+
+  scale_fill_manual(values=c("forestgreen",'#3B4992'))
+
+
+#
+Treat%>%
+  ggplot(aes(Richness,DW,color=Treatment))+
+  geom_smooth(aes(x =Richness, y = DW,group=Treatment,color = Treatment),##拟合线，方法为线性拟合
+    level = 0.95,se=F,linetype=1,alpha=0.1,linewidth = 1,method = "lm")+
+  scale_color_manual(values=c('#0000FF','#008000','#24AAE3',"firebrick"))+
+  scale_fill_manual(values=c('#0000FF','#008000','#24AAE3',"firebrick"))+
+  scale_x_continuous(expand=c(0,1),breaks=c(1,4,8,12,16))+
+  labs(y="Biomass", x="Species richness") +
+  theme(text = element_text(size = 13,family="serif")) +
+  theme(axis.text = element_text(size = 10,family="serif"),
+    axis.title = element_text(size=13, color = "black",family="serif"))+
+  scale_shape_discrete(guide =guide_legend(label.theme = element_text(size = 12,
+    angle = 0, face = "italic"))) + 
+  coord_cartesian(clip="off")
+
+
+```
+
+LMM
+```{R}
+TN.lmm <- lme(TN~FGR*Richness,random = ~1|Com, data=subset(Div_Eco_Data,Nutrients=="High"))
+TN.lmm <- lm(Chla~Richness+FGR+Richness:FGR, data=subset(Div_Eco_Data,Nutrients=="High"))
+summary(TN.lmm)
+Anova(TN.lmm)
+summary(Anova(TN.lmm))
+qqnorm(resid(TN.lmm))
+qqline(resid(TN.lmm))
+ks.test(resid(TN.lmm),"pnorm",mean=mean(resid(TN.lmm)),sd=sd(resid(TN.lmm))) 
+# p-value = 0.7719; treatment variances are the same
+shapiro.test(resid(TN.lmm)) #p = 0.3413
+
+
+summary(lm(TP~FGC01,data =subset(FGC_data02,Nutrients=="Low")))
+summary(aov(TN~FC,data =subset(FGC_data,Nutrients=="High")))
+kruskal.test(TN~FC,data =subset(FGC_data,Nutrients=="High"))
+boxplot(TP~FC,data =subset(FGC_data,Nutrients=="High"))
+```
